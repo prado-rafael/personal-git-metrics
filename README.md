@@ -4,7 +4,9 @@ An interactive dashboard for one contributor's GitHub pull requests, with option
 
 ## Try the demo
 
-With Node.js 22.12+ and npm:
+**[Open the interactive demo](https://prado-rafael.github.io/personal-git-metrics/)** — fictional data, no installation or credentials required.
+
+To generate the same demo locally with Node.js 22.12+ and npm:
 
 ```sh
 npm ci
