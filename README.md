@@ -28,7 +28,7 @@ cp dashboard.config.example.json dashboard.config.json
 | `gitlab` | Optional. Enable it and set your GitLab username and HTTPS base URL. MRs can come from any project visible to the token. Reviews given are from GitHub only. |
 | `period.since` | Required starting date (`YYYY-MM-DD`, inclusive at midnight UTC). The same date is used for GitHub and GitLab collection. |
 | `timeZone`, `businessHours` | Local IANA timezone and weekday hours `[start, end)` for active days, after-hours metrics and the heatmap. Weekly and monthly buckets use UTC. |
-| `jiraKeyPattern` | Case-insensitive regex applied to PR/MR titles. Use an escaped regex string (e.g. `"\\\\bDEMO-\\\\d+\\\\b"` in JSON), or `null` to disable ticket matching. Prefer project prefixes over broad patterns. |
+| `jiraKeyPattern` | Case-insensitive regex applied to PR/MR titles. Use an escaped regex string (e.g. `"\\bDEMO-\\d+\\b"` in JSON), or `null` to disable ticket matching. Prefer project prefixes over broad patterns. |
 | `botReviewers`, `aiCoauthorPattern` | Additional reviewer bot logins and a case-insensitive co-author regex. GitHub logins ending in `[bot]` are also treated as bots. |
 | `sizeBuckets` | Ordered buckets with exclusive upper limits; the last limit must be `null`. |
 | `milestones` | Optional date markers with `date` (YYYY-MM-DD), `label`, and `color` (#RRGGBB). Visual only; they do not change the collection window. |
