@@ -1,6 +1,7 @@
 import { summarizeCoAuthors } from './coauthors.mjs';
 import {
   dedupeByUrl,
+  itemProgress,
   parseSince,
   requestGraphql,
   toUtcIso,
@@ -76,7 +77,6 @@ async function getCommits({ fetchImpl, graphqlUrl, token, repository, iid }) {
       token,
       query: ENRICH_QUERY,
       variables: { fullPath: repository, iid: String(iid), after },
-      authHeader: 'PRIVATE-TOKEN',
     });
     const mergeRequest = data.project?.mergeRequest;
     if (!mergeRequest) throw new Error(`GitLab returned no details for merge request ${repository}!${iid}`);
@@ -107,6 +107,7 @@ async function enrich(record, { fetchImpl, graphqlUrl, token, aiPattern }) {
   record.firstCommitDate = dates.length ? dates.reduce((earliest, value) => Date.parse(value) < Date.parse(earliest) ? value : earliest) : null;
   record.mergedBy = mergeRequest.mergeUser?.username || record.mergedBy;
   record.coAuthorCommitCounts = coauthors.coAuthorCommitCounts;
+  record.hasAgentSignature = coauthors.hasAgentSignature;
   record.aiCommits = coauthors.aiCommits;
   record.commitsScanned = coauthors.commitsScanned;
   record.detailVersion = DETAIL_VERSION;
@@ -114,7 +115,8 @@ async function enrich(record, { fetchImpl, graphqlUrl, token, aiPattern }) {
   return record;
 }
 
-async function getMergedRequests({ fetchImpl, restUrl, token, username, since }) {
+async function getMergedRequests({ fetchImpl, restUrl, token, username, since, onProgress }) {
+  onProgress?.('[GitLab] Searching merged MRs...');
   const records = [];
   let page = 1;
   while (true) {
@@ -129,7 +131,7 @@ async function getMergedRequests({ fetchImpl, restUrl, token, username, since })
       updated_after: since.toISOString(),
     });
     const response = await fetchImpl(url, {
-      headers: { 'PRIVATE-TOKEN': token },
+      headers: { Authorization: `Bearer ${token}` },
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
@@ -149,6 +151,7 @@ async function getMergedRequests({ fetchImpl, restUrl, token, username, since })
       const record = baseRecord(mr);
       if (record.mergedAt >= since.toISOString()) records.push(record);
     }
+    onProgress?.(`[GitLab] Search page ${page}: ${records.length} matching MRs so far`);
     const nextPage = response.headers?.get?.('X-Next-Page');
     if (nextPage) {
       const next = Number(nextPage);
@@ -170,6 +173,7 @@ export async function collectGitLab(config, {
   period = config.period,
   aiCoauthorPattern = config.aiCoauthorPattern,
   baseUrl = config.baseUrl,
+  onProgress,
 }) {
   if (!config?.enabled) return { prs: [] };
   if (!config.username) throw new TypeError('config.gitlab.username is required when GitLab is enabled');
@@ -185,15 +189,18 @@ export async function collectGitLab(config, {
     token,
     username: config.username,
     since,
+    onProgress,
   });
   const prs = [];
-  for (const record of discovered) {
+  const reportDetails = itemProgress(onProgress, '[GitLab] Fetching MR details', discovered.length);
+  for (const [index, record] of discovered.entries()) {
     prs.push(await enrich(record, {
       fetchImpl,
       graphqlUrl: endpoints.graphql,
       token,
       aiPattern: aiCoauthorPattern,
     }));
+    reportDetails(index + 1);
   }
   const unique = dedupeByUrl(prs);
   unique.sort((a, b) => String(a.mergedAt || a.createdAt).localeCompare(String(b.mergedAt || b.createdAt)));

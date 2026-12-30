@@ -7,6 +7,7 @@ export async function collectSnapshots(config, {
   fetchImpl = globalThis.fetch,
   env = process.env,
   now = new Date(),
+  onProgress,
 } = {}) {
   if (!config || typeof config !== 'object') throw new TypeError('config is required');
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
@@ -26,6 +27,7 @@ export async function collectSnapshots(config, {
       botReviewers: config.botReviewers,
       aiCoauthorPattern: config.aiCoauthorPattern,
       endpoint: github.endpoint,
+      onProgress,
     }),
     collectGitLab(gitlabConfig, {
       fetchImpl: gitlab.fetchImpl || fetchImpl,
@@ -34,6 +36,7 @@ export async function collectSnapshots(config, {
       period: config.period,
       aiCoauthorPattern: config.aiCoauthorPattern,
       baseUrl: gitlab.baseUrl || gitlabConfig.baseUrl,
+      onProgress,
     }),
   ]);
   return { github: githubSnapshot, gitlab: gitlabSnapshot };

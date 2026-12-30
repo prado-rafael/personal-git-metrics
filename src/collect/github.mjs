@@ -1,6 +1,7 @@
 import { summarizeCoAuthors } from './coauthors.mjs';
 import {
   dedupeByUrl,
+  itemProgress,
   parseSince,
   requestGraphql,
   toUtcIso,
@@ -165,7 +166,9 @@ async function graphql(fetchImpl, endpoint, token, query, variables) {
   return requestGraphql(fetchImpl, { url: endpoint, token, query, variables });
 }
 
-async function searchWindow({ fetchImpl, endpoint, token, username, scope, start, end, reviewed }) {
+async function searchWindow({ fetchImpl, endpoint, token, username, scope, start, end, reviewed, onProgress }) {
+  const label = `[GitHub] Searching ${reviewed ? 'reviewed' : 'authored'} PRs (${start} to ${end})`;
+  onProgress?.(`${label}...`);
   const query = reviewed ? REVIEWED_SEARCH_QUERY : SEARCH_QUERY;
   const searchQuery = searchText({ username, scope, since: start, until: end, reviewed });
   const variables = { searchQuery, first: 100, after: null };
@@ -185,13 +188,17 @@ async function searchWindow({ fetchImpl, endpoint, token, username, scope, start
       .toISOString().slice(0, 10);
     const rightStart = new Date(Date.parse(`${leftEnd}T00:00:00.000Z`) + 24 * 60 * 60 * 1000)
       .toISOString().slice(0, 10);
+    onProgress?.(`${label}: more than 1,000 results, splitting the date range`);
+    const options = { fetchImpl, endpoint, token, username, scope, reviewed, onProgress };
     return [
-      ...await searchWindow({ fetchImpl, endpoint, token, username, scope, start, end: leftEnd, reviewed }),
-      ...await searchWindow({ fetchImpl, endpoint, token, username, scope, start: rightStart, end, reviewed }),
+      ...await searchWindow({ ...options, start, end: leftEnd }),
+      ...await searchWindow({ ...options, start: rightStart, end }),
     ];
   }
 
   const results = [...(firstSearch.nodes || [])];
+  const reportPage = () => onProgress?.(`${label}: ${results.length}/${firstSearch.issueCount} results received`);
+  reportPage();
   let pageInfo = firstSearch.pageInfo || {};
   while (pageInfo.hasNextPage) {
     if (!pageInfo.endCursor) throw new Error('GitHub search pagination omitted its cursor');
@@ -202,6 +209,7 @@ async function searchWindow({ fetchImpl, endpoint, token, username, scope, start
     const next = page.search;
     if (!next) throw new Error('GitHub search pagination returned no results');
     results.push(...(next.nodes || []));
+    reportPage();
     pageInfo = next.pageInfo || {};
   }
   if (results.length !== firstSearch.issueCount) {
@@ -269,6 +277,7 @@ async function detailAuthored(pr, { fetchImpl, endpoint, token, aiPattern, confi
   pr.reviewers = reviewerNames;
   pr.mergedBy = login(detail.mergedBy) || null;
   pr.coAuthorCommitCounts = coauthors.coAuthorCommitCounts;
+  pr.hasAgentSignature = coauthors.hasAgentSignature;
   pr.aiCommits = coauthors.aiCommits;
   pr.commitsScanned = coauthors.commitsScanned;
   pr.detailVersion = DETAIL_VERSION;
@@ -309,6 +318,7 @@ export async function collectGitHub(config, {
   botReviewers = config.botReviewers,
   aiCoauthorPattern = config.aiCoauthorPattern,
   endpoint = 'https://api.github.com/graphql',
+  onProgress,
 }) {
   if (!config?.username) throw new TypeError('config.github.username is required');
   if (typeof aiCoauthorPattern !== 'string') throw new TypeError('config.aiCoauthorPattern must be a string');
@@ -320,7 +330,7 @@ export async function collectGitHub(config, {
   const search = {
     fetchImpl, endpoint, token, username: config.username,
     scope: config.organization ? `org:${config.organization}` : '',
-    start: period.since, end: now.toISOString().slice(0, 10),
+    start: period.since, end: now.toISOString().slice(0, 10), onProgress,
   };
   const [authoredNodes, reviewedNodes] = await Promise.all([
     searchWindow({ ...search, reviewed: false }),
@@ -329,21 +339,24 @@ export async function collectGitHub(config, {
 
   const authoredRecords = dedupeByUrl(authoredNodes.map(toRecord))
     .filter((record) => record.mergedAt && record.mergedAt >= since.toISOString());
-  const reviewedRecords = [];
-  for (const node of dedupeByUrl(reviewedNodes.map((item) => {
+  const reviewCandidates = dedupeByUrl(reviewedNodes.map((item) => {
     const record = toRecord(item);
     record.mergedBy = login(item.mergedBy) || null;
     record._reviews = item.reviews || {};
     return record;
-  }))) {
-    if (node.author.toLowerCase() === config.username.toLowerCase()) continue;
-    const reviewed = await detailsForReviewed(node, { fetchImpl, endpoint, token, username: config.username });
+  })).filter((record) => record.author.toLowerCase() !== config.username.toLowerCase());
+  const reviewedRecords = [];
+  const reportReviewed = itemProgress(onProgress, '[GitHub] Processing reviewed PRs', reviewCandidates.length);
+  for (const [index, candidate] of reviewCandidates.entries()) {
+    const reviewed = await detailsForReviewed(candidate, { fetchImpl, endpoint, token, username: config.username });
     if (reviewed && reviewed.myReviewDate >= since.toISOString()) reviewedRecords.push(reviewed);
+    reportReviewed(index + 1);
   }
 
   const configuredBots = new Set((botReviewers || []).map((bot) => bot.toLowerCase()));
   const detailedAuthored = [];
-  for (const record of authoredRecords) {
+  const reportAuthored = itemProgress(onProgress, '[GitHub] Fetching authored PR details', authoredRecords.length);
+  for (const [index, record] of authoredRecords.entries()) {
     detailedAuthored.push(await detailAuthored(record, {
       fetchImpl,
       endpoint,
@@ -351,6 +364,7 @@ export async function collectGitHub(config, {
       aiPattern: aiCoauthorPattern,
       configuredBots,
     }));
+    reportAuthored(index + 1);
   }
 
   detailedAuthored.sort((a, b) => String(a.mergedAt || a.createdAt).localeCompare(String(b.mergedAt || b.createdAt)));

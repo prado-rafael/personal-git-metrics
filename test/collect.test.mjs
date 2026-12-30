@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collectSnapshots } from '../src/collect.mjs';
+import { requestGraphql } from '../src/collect/common.mjs';
 
 const now = new Date('2025-12-10T12:00:00.000Z');
 const config = {
@@ -32,6 +33,7 @@ function graphqlPayload(body) {
 
 test('collectSnapshots fetches authored detail and all submitted reviews with pagination', async () => {
   const requests = [];
+  const progress = [];
   const fetchImpl = async (url, init) => {
     assert.equal(init.redirect, 'error');
     const request = { url: String(url), ...graphqlPayload(init) };
@@ -150,8 +152,20 @@ test('collectSnapshots fetches authored detail and all submitted reviews with pa
     fetchImpl,
     env: { GH_TOKEN: 'synthetic-token' },
     now,
+    onProgress: (message) => progress.push(message),
   });
 
+  assert.deepEqual(progress, [
+    '[GitHub] Searching authored PRs (2025-12-01 to 2025-12-10)...',
+    '[GitHub] Searching reviewed PRs (2025-12-01 to 2025-12-10)...',
+    '[GitHub] Searching authored PRs (2025-12-01 to 2025-12-10): 1/1 results received',
+    '[GitHub] Searching reviewed PRs (2025-12-01 to 2025-12-10): 2/2 results received',
+    '[GitHub] Processing reviewed PRs: 0/2 complete (2 left)',
+    '[GitHub] Processing reviewed PRs: 1/2 complete (1 left)',
+    '[GitHub] Processing reviewed PRs: 2/2 complete (0 left)',
+    '[GitHub] Fetching authored PR details: 0/1 complete (1 left)',
+    '[GitHub] Fetching authored PR details: 1/1 complete (0 left)',
+  ]);
   assert.equal(snapshots.github.prs.length, 1);
   const authored = snapshots.github.prs[0];
   assert.equal(authored.createdAt, '2025-12-02T12:00:00.000Z');
@@ -186,6 +200,7 @@ test('collectSnapshots fetches authored detail and all submitted reviews with pa
 
 test('collectSnapshots fetches optional GitLab MRs and preserves unavailable review metrics', async () => {
   const calls = [];
+  const progress = [];
   const fetchImpl = async (url, init) => {
     const target = new URL(url);
     calls.push({ target, init });
@@ -200,7 +215,7 @@ test('collectSnapshots fetches optional GitLab MRs and preserves unavailable rev
       assert.equal(target.searchParams.get('scope'), 'all');
       assert.equal(target.searchParams.get('author_username'), 'sample-user');
       assert.equal(target.searchParams.get('updated_after'), '2025-12-01T00:00:00.000Z');
-      assert.equal(init.headers['PRIVATE-TOKEN'], 'gitlab-test-token');
+      assert.equal(init.headers.Authorization, 'Bearer gitlab-test-token');
       return response([{
         iid: 42,
         title: 'fix: a synthetic MR',
@@ -213,7 +228,8 @@ test('collectSnapshots fetches optional GitLab MRs and preserves unavailable rev
       }]);
     }
     if (target.pathname.endsWith('/api/graphql')) {
-      assert.equal(init.headers['PRIVATE-TOKEN'], 'gitlab-test-token');
+      assert.equal(progress.filter((line) => line.startsWith('[GitLab]')).at(-1), '[GitLab] Fetching MR details: 0/1 complete (1 left)');
+      assert.equal(init.headers.Authorization, 'Bearer gitlab-test-token');
       const { variables } = graphqlPayload(init);
       if (variables.after == null) {
         return response({ data: { project: { mergeRequest: {
@@ -244,8 +260,15 @@ test('collectSnapshots fetches optional GitLab MRs and preserves unavailable rev
     fetchImpl,
     env: { GITHUB_TOKEN: 'synthetic-token', GITLAB_TOKEN: 'gitlab-test-token' },
     now,
+    onProgress: (message) => progress.push(message),
   });
 
+  assert.deepEqual(progress.filter((line) => line.startsWith('[GitLab]')), [
+    '[GitLab] Searching merged MRs...',
+    '[GitLab] Search page 1: 1 matching MRs so far',
+    '[GitLab] Fetching MR details: 0/1 complete (1 left)',
+    '[GitLab] Fetching MR details: 1/1 complete (0 left)',
+  ]);
   assert.equal(snapshots.gitlab.prs.length, 1);
   const mr = snapshots.gitlab.prs[0];
   assert.equal(mr.repo, 'group/project');
@@ -292,6 +315,38 @@ test('without an organization, searches all accessible repos from the configured
     'is:pr is:merged author:sample-author merged:2025-10-15..2025-12-10',
     'is:pr reviewed-by:sample-author -author:sample-author updated:2025-10-15..2025-12-10',
   ]);
+});
+
+test('GraphQL retries a gateway error with the same request', async () => {
+  const requests = [];
+  const data = { project: { id: 'synthetic-id' } };
+  const actual = await requestGraphql(async (url, init) => {
+    requests.push({ url, body: init.body });
+    return requests.length === 1 ? new Response('Bad Gateway', { status: 502 }) : response({ data });
+  }, {
+    url: 'https://gitlab.example/api/graphql',
+    token: 'synthetic-token',
+    query: 'query($path: ID!) { project(fullPath: $path) { id } }',
+    variables: { path: 'sample/project' },
+  });
+  assert.deepEqual(actual, data);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[0], requests[1]);
+});
+
+test('GraphQL reports the host after three gateway failures and does not retry a 401', async () => {
+  for (const [status, expectedAttempts] of [[502, 3], [401, 1]]) {
+    let attempts = 0;
+    await assert.rejects(() => requestGraphql(async () => {
+      attempts += 1;
+      return new Response(null, { status });
+    }, {
+      url: 'https://api.github.com/graphql',
+      token: 'synthetic-token',
+      query: '{ viewer { login } }',
+    }), { message: `GraphQL request to api.github.com failed (HTTP ${status})` });
+    assert.equal(attempts, expectedAttempts);
+  }
 });
 
 test('collection fails explicitly on incomplete API coverage and does not accept config tokens', async () => {

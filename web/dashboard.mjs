@@ -202,7 +202,7 @@ function renderHeatmap(canvas, chart, meta, timezone) {
 
 function placeholderMessage(chart) {
   if (typeof chart.note === 'string' && chart.note.length) return chart.note;
-  if (chart.id === 'ai-coauthors') return 'No commit-trailer coverage is available for this period.';
+  if (chart.id === 'ai-coauthors') return 'No commit-message coverage is available for this period.';
   if (chart.id === 'merge-ownership') return 'Merge ownership data is unavailable for this period.';
   if (chart.labels.length === 0) return 'No people or periods are available in this dataset.';
   if (chart.series.length === 0) return 'No series data is available for this chart.';

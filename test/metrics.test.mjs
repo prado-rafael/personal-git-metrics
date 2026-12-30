@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDashboard } from '../src/metrics.mjs';
+import { summarizeCoAuthors } from '../src/collect/coauthors.mjs';
 
 const config = {
   github: { username: 'alice', organization: null },
@@ -178,6 +179,34 @@ test('preserves metric denominators, missing-value nulls, stack ordering, and lo
   assert.equal(chart(result, 'merge-heatmap').series[6].values[6], 1); // Sunday 17:00 local.
   assert.equal(chart(result, 'merge-heatmap').series[11].values[2], 1); // Wednesday 12:00 local.
   assert.equal(chart(result, 'merge-heatmap').series[21].values[0], 1); // Monday 02:00 local.
+});
+
+test('counts standalone agent signatures as AI assistance without inventing a co-author', () => {
+  const marker = 'Agent on behalf of @example-user';
+  const agentOnly = summarizeCoAuthors(['feat: update\n\n' + marker], config.aiCoauthorPattern);
+  const both = summarizeCoAuthors([
+    marker + '\r\nCo-authored-by: Claude Opus 5 <claude@example.test>',
+  ], config.aiCoauthorPattern);
+  const prose = summarizeCoAuthors(['This mentions ' + marker], config.aiCoauthorPattern);
+  assert.equal(agentOnly.hasAgentSignature, true);
+  assert.equal(agentOnly.aiCommits, 1);
+  assert.deepEqual(Object.keys(agentOnly.coAuthorCommitCounts), []);
+  assert.equal(both.hasAgentSignature, true);
+  assert.equal(both.aiCommits, 1);
+  assert.equal(prose.hasAgentSignature, false);
+  assert.equal(prose.aiCommits, 0);
+
+  const prs = [agentOnly, both, prose].map(summary => ({
+    mergedAt: '2025-01-06T12:00:00Z',
+    ...summary,
+  }));
+  const ai = chart(buildDashboard({ github: { prs } }, config), 'ai-coauthors');
+  assert.deepEqual(ai.series.map(({ label, values }) => [label, values[0]]), [
+    ['Agent (model not specified)', 1],
+    ['Claude Opus 5', 1],
+    ['no AI trailer', 1],
+    ['AI-assisted rate', (2 / 3) * 100],
+  ]);
 });
 
 test('unknown observations stay null while unavailable panels have no series', () => {

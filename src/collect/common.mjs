@@ -1,3 +1,8 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+const RETRYABLE_GATEWAY_STATUSES = new Set([502, 503, 504]);
+const RETRY_DELAYS_MS = [500, 1000];
+
 export function parseSince(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new TypeError('config.period.since must be YYYY-MM-DD');
@@ -19,7 +24,14 @@ export function toUtcIso(value) {
 }
 
 export async function requestJson(fetchImpl, url, init, description) {
-  const response = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+  let response;
+  for (let attempt = 0; ; attempt += 1) {
+    response = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    const retryDelay = RETRY_DELAYS_MS[attempt];
+    if (retryDelay === undefined || !RETRYABLE_GATEWAY_STATUSES.has(response?.status)) break;
+    await response.body?.cancel().catch(() => {});
+    await delay(retryDelay);
+  }
   if (!response || response.ok === false || (response.status != null && response.status >= 400)) {
     const status = response?.status == null ? 'unknown status' : `HTTP ${response.status}`;
     throw new Error(`${description} failed (${status})`);
@@ -40,12 +52,26 @@ export async function requestGraphql(fetchImpl, { url, token, query, variables, 
       [authHeader]: authValue,
     },
     body: JSON.stringify({ query, variables }),
-  }, 'GraphQL request');
+  }, `GraphQL request to ${new URL(url).hostname}`);
   if (payload?.errors?.length) {
     throw new Error(`GraphQL request failed: ${payload.errors.map((error) => error.message || 'unknown error').join('; ')}`);
   }
   if (!payload?.data) throw new Error('GraphQL request returned no data');
   return payload.data;
+}
+
+// Report first and last items immediately; throttle fast loops in between.
+export function itemProgress(onProgress, label, total) {
+  if (!onProgress) return () => {};
+  let lastUpdate = 0;
+  const report = (completed) => {
+    const now = performance.now();
+    if (completed > 1 && completed < total && now - lastUpdate < 2_000) return;
+    onProgress(`${label}: ${completed}/${total} complete (${total - completed} left)`);
+    lastUpdate = now;
+  };
+  report(0);
+  return report;
 }
 
 export function dedupeByUrl(records) {

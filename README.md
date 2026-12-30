@@ -11,7 +11,7 @@ npm ci
 npm run dev:demo
 ```
 
-Open the localhost URL printed by Vite. The demo uses fictional data and requires no token or personal configuration. Run `make` to list all the commands.
+Open the localhost URL printed by Vite. The demo uses fictional data and requires no token or personal configuration.
 
 ## Use your own data
 
@@ -34,14 +34,13 @@ cp dashboard.config.example.json dashboard.config.json
 | `milestones` | Optional date markers with `date` (YYYY-MM-DD), `label`, and `color` (#RRGGBB). Visual only; they do not change the collection window. |
 | `presentation` | Rolling window in weeks and the limits for top repositories and top people. |
 
-Set `GITHUB_TOKEN` (or `GH_TOKEN`) in your shell. If GitLab is enabled, set `GITLAB_TOKEN` as well. Use read-only access to the repositories and API data you want to count; private repositories will not appear unless the token can read them. Never put tokens in the configuration file or browser environment.
+`make run` can use your existing `gh` login (`gh auth login --hostname github.com`) and, if GitLab is enabled, your `glab` login for the host in `gitlab.baseUrl`. You can also set `GITHUB_TOKEN` (or `GH_TOKEN`) and `GITLAB_TOKEN` in your shell; these take precedence and do not require the corresponding CLI. Use credentials with access to the repositories and API data you want to count. Never put tokens in the configuration file or browser environment.
 
 ```sh
-make run          # fetch, generate, and serve the dashboard
-make run-preview  # serve the last generated dashboard without fetching
+make run  # fetch, generate, and serve the dashboard
 ```
 
-Both commands serve on localhost. Open the printed URL and press Ctrl+C in the terminal to stop the server. `make run` refreshes the configured window; larger scopes can take time and consume API quota. Run it again after changing the configuration. `make run-preview` needs one successful generation, but no tokens or API calls.
+Open the printed localhost URL and press Ctrl+C in the terminal to stop the server. `make run` refreshes the configured window and prints each stage, with counts of completed and remaining items once the total is known. Larger scopes can take time and consume API quota. Run it again after changing the configuration.
 
 ## What's counted
 
@@ -51,7 +50,8 @@ The 29 panels are grouped by topic. The overview shows merges, PRs reviewed, and
 - Medians and nearest-rank P90 use observed timings only. For example, no submitted review is not a zero-hour review. Coverage-dependent rates exclude records for which the input is unknown.
 - Reviews per authored PR uses a GitHub-only denominator. The rolling ratio divides the two rolling sums rather than averaging weekly ratios.
 - The WIP series counts merged changes in the snapshot whose open-to-merge interval overlaps each week (with inclusive boundaries). It is not a count of every currently open PR.
-- Review and merge rate definitions follow the dashboard's historical metrics. **Self-merge rate** in that chart means no qualifying human review; **merge ownership** separately uses the recorded merge actor. AI counts indicate detected co-author trailers, not all uses of AI tools.
+- Review and merge rate definitions follow the dashboard's historical metrics. **Self-merge rate** in that chart means no qualifying human review; **merge ownership** separately uses the recorded merge actor.
+- AI counts use configured `Co-authored-by:` trailers and standalone `Agent on behalf of @user` signatures in commit messages. An agent signature without a detected model is counted as `Agent (model not specified)`. Not all AI use leaves these signals.
 
 ## Build and privacy
 

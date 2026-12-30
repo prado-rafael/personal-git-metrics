@@ -5,7 +5,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const demo = mode === 'demo';
   const publicDir = `.local/site/${demo ? 'demo' : 'personal'}`;
   if (!demo && (command === 'build' || isPreview)) {
-    throw new Error('Only the fictional demo can be built. Use make run-preview for personal data.');
+    throw new Error('Only the fictional demo can be built. Use make run for personal data.');
   }
   if (!isPreview && !existsSync(new URL(`./${publicDir}/dashboard.json`, import.meta.url))) {
     throw new Error(demo
@@ -14,6 +14,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   }
   return {
     base: './',
+    clearScreen: demo,
     publicDir,
     build: { outDir: '.local/build/demo' },
     server: {

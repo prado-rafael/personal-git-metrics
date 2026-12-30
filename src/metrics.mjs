@@ -212,6 +212,7 @@ export function buildDashboard({ github = {}, gitlab = {} } = {}, config) {
     const mergedBy = pr.mergedBy ?? null;
     const mergedBySelf = mergedBy && author ? mergedBy === author : null;
     const coAuthorCountsPresent = own(pr, 'coAuthorCommitCounts');
+    const hasAgentSignature = pr.hasAgentSignature === true;
     const modelCounts = aiModels(pr.coAuthorCommitCounts, aiPattern);
     let primaryModel = null;
     let primaryCount = -Infinity;
@@ -246,8 +247,8 @@ export function buildDashboard({ github = {}, gitlab = {} } = {}, config) {
       mergedBy,
       mergedBySelf,
       reviewers: Array.isArray(pr.reviewers) ? pr.reviewers : [],
-      aiKnown: coAuthorCountsPresent,
-      aiPrimary: primaryModel,
+      aiKnown: coAuthorCountsPresent || hasAgentSignature,
+      aiPrimary: primaryModel ?? (hasAgentSignature ? 'Agent (model not specified)' : null),
       openToMerge: hoursBetween(created, merged),
       leadTime: hoursBetween(firstCommit, merged),
       codingTime: hoursBetween(firstCommit, created),
@@ -589,7 +590,7 @@ export function buildDashboard({ github = {}, gitlab = {} } = {}, config) {
     { id: 'self-merge', kind: 'weekly', labels: weeks, series: [makeSeries('Self-merge rate', selfMergeRates)] },
     { id: 'work-mix', kind: 'monthly', labels: months, stacked: true, series: workTypeSeries },
     { id: 'traceability', kind: 'monthly', labels: months, series: [makeSeries('Traced', jiraRate), makeSeries('Distinct tickets', distinctTickets, 'line', 'y2')] },
-    { id: 'ai-coauthors', kind: 'monthly', labels: months, ...(aiModelSeries.length ? { stacked: true } : {}), series: aiModelSeries, ...(!aiModelSeries.length ? { note: 'No commit-trailer coverage.' } : {}) },
+    { id: 'ai-coauthors', kind: 'monthly', labels: months, ...(aiModelSeries.length ? { stacked: true } : {}), series: aiModelSeries, ...(!aiModelSeries.length ? { note: 'No commit-message coverage.' } : {}) },
     { id: 'review-ratio', kind: 'weekly', labels: weeks, series: [makeSeries('Reviews per authored PR', reviewRatio), makeSeries('Rolling ratio', rollingReviewRatio, 'line')] },
     { id: 'authors', kind: 'monthly', labels: months, series: [makeSeries('Distinct authors', reviewedAuthorCounts)] },
     { id: 'merge-ownership', kind: 'monthly', labels: months, ...(ownershipAvailable ? { stacked: true } : {}), series: ownershipSeries, ...(!ownershipAvailable ? { note: 'Ownership data unavailable.' } : {}) },
