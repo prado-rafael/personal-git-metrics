@@ -283,7 +283,7 @@ function generateBillboard(payload, canvas, chart, meta, accent) {
         value: (value, _ratio, id) => formatTooltipValue(value, seriesUnitFor(payload, meta, byId[id])),
       },
     },
-    zoom: isPeople ? { enabled: false } : { enabled: zoom(), type: 'drag' },
+    zoom: isPeople ? { enabled: false } : { enabled: zoom(), type: 'drag', rescale: true },
   };
   const instance = bb.generate(config);
   milestones.forEach(({ color }, index) => {
