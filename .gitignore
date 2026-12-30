@@ -1,0 +1,23 @@
+node_modules/
+.local/
+dist/
+coverage/
+.vite/
+.pi/
+/.github/modernize/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Credentials and per-user configuration
+.env
+.env.*
+dashboard.config.json
+*.pem
+*.key
+
+# Protect against accidentally copying old dashboard outputs into the project
+personal_pr_data*.json
+personal_mr_data*.json
+personal_dashboard*
+dashboard.json

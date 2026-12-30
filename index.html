@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="Local personal GitHub and GitLab contribution dashboard." />
+    <title>Personal metrics dashboard</title>
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Personal metrics <span id="dashboard-source"></span></p>
+          <h1>Engineering activity</h1>
+          <p id="dashboard-period" class="dashboard-period" hidden></p>
+        </div>
+        <details id="dashboard-context" class="context-panel" hidden>
+          <summary>About the data</summary>
+          <div class="context-body">
+            <dl id="context-details" class="context-grid"></dl>
+            <p>Drag to zoom; use Reset Zoom to return. Click a series label to toggle it. Hover over the chart to see values. A measured zero is different from “No data”.</p>
+          </div>
+        </details>
+      </header>
+      <dl id="overview" class="overview" aria-label="Activity at a glance" hidden></dl>
+      <div id="milestones" class="milestone-list" hidden>
+        <strong>Milestones</strong>
+        <ul id="milestone-items"></ul>
+      </div>
+      <p id="status" class="status-panel" role="status" aria-live="polite">Loading local dashboard data…</p>
+      <div id="charts" aria-label="Dashboard charts"></div>
+      <footer class="page-footer">Built from the local <code>dashboard.json</code>.</footer>
+    </main>
+    <script type="module" src="/web/main.mjs"></script>
+  </body>
+</html>

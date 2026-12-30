@@ -1,0 +1,26 @@
+{
+  "github": {
+    "username": "example-user",
+    "organization": null
+  },
+  "gitlab": {
+    "enabled": false,
+    "username": null,
+    "baseUrl": "https://gitlab.com"
+  },
+  "period": {
+    "since": "2025-01-01"
+  },
+  "timeZone": "UTC",
+  "businessHours": [9, 17],
+  "jiraKeyPattern": null,
+  "botReviewers": ["copilot-pull-request-reviewer"],
+  "aiCoauthorPattern": "claude|anthropic|copilot|codex|openai|cursor|gemini|devin|aider",
+  "sizeBuckets": [["XS", 50], ["S", 200], ["M", 500], ["L", 1000], ["XL", null]],
+  "milestones": [],
+  "presentation": {
+    "rollingWeeks": 4,
+    "topRepositories": 4,
+    "topPeople": 10
+  }
+}
