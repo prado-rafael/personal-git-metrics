@@ -9,17 +9,12 @@ function showError(message) {
   status.setAttribute('role', 'alert');
 }
 
-async function start() {
-  try {
-    const response = await fetch('./dashboard.json', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(`Local dashboard data could not be loaded (HTTP ${response.status}).`);
-    const payload = await response.json();
-    renderDashboard(payload);
-    status.hidden = true;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Local dashboard data could not be loaded.';
-    showError(`${message} Place the generated dashboard.json beside the served index.html and reload. No API credentials or raw records are requested by this page.`);
-  }
+try {
+  const serialized = document.querySelector('#dashboard-data')?.textContent;
+  if (!serialized) throw new Error('Embedded dashboard data is missing.');
+  renderDashboard(JSON.parse(serialized));
+  status.hidden = true;
+} catch (error) {
+  const message = error instanceof Error ? error.message : 'Dashboard data could not be rendered.';
+  showError(`${message} Rebuild the standalone dashboard if its embedded computed metrics are invalid.`);
 }
-
-start();

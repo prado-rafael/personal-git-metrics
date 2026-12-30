@@ -1,10 +1,15 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help run
+OPEN ?= $(if $(filter Darwin,$(shell uname -s)),open,xdg-open)
+DASHBOARD := .local/site/personal/dashboard.html
+
+.PHONY: help run render
 
 help:
-	@printf '%s\n' 'make run  Fetch new data, generate the dashboard, and serve it locally'
+	@printf '%s\n' \
+	  'make run     Fetch new data, save a snapshot, and open the dashboard' \
+	  'make render  Recalculate and open the dashboard from the last snapshot (offline)'
 
-run:
-	npm run sync
-	npm run dev
+run render:
+	node src/cli.mjs $@
+	@$(OPEN) "$(DASHBOARD)" || printf 'Open this file in your browser: %s\n' "$(DASHBOARD)"

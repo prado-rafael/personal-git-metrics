@@ -7,16 +7,13 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "sync": "node src/cli.mjs sync",
-    "dev": "vite",
-    "dev:demo": "node src/cli.mjs demo && vite --mode demo",
-    "build:demo": "node src/cli.mjs demo && vite build --mode demo",
+    "build:demo": "node src/cli.mjs demo",
     "test": "node --test"
   },
   "dependencies": {
     "billboard.js": "^4.2.1"
   },
   "devDependencies": {
-    "vite": "^7.3.8"
+    "esbuild": "^0.28.2"
   }
 }

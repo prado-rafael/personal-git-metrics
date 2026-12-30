@@ -1,17 +1,17 @@
 # Personal GitHub Metrics
 
-An interactive dashboard for one contributor's GitHub pull requests, with optional GitLab merge requests. It runs locally: Node.js collects and calculates the data, and [Billboard.js](https://naver.github.io/billboard.js/) renders it. Nothing is sent to a hosted dashboard.
+An interactive dashboard for one contributor's GitHub pull requests, with optional GitLab merge requests. Node.js collects and calculates the data, and [Billboard.js](https://naver.github.io/billboard.js/) renders the charts in a standalone HTML file. Open it directly in a browser, without a local server or an internet connection.
 
 ## Try the demo
 
-With Node.js 22.12+, npm, and Make:
+With Node.js 22.12+ and npm:
 
 ```sh
 npm ci
-npm run dev:demo
+npm run build:demo
 ```
 
-Open the localhost URL printed by Vite. The demo uses fictional data and requires no token or personal configuration.
+Open `.local/build/demo/index.html` directly in your browser. The demo uses fictional data and requires no token or personal configuration.
 
 ## Use your own data
 
@@ -37,10 +37,13 @@ cp dashboard.config.example.json dashboard.config.json
 `make run` can use your existing `gh` login (`gh auth login --hostname github.com`) and, if GitLab is enabled, your `glab` login for the host in `gitlab.baseUrl`. You can also set `GITHUB_TOKEN` (or `GH_TOKEN`) and `GITLAB_TOKEN` in your shell; these take precedence and do not require the corresponding CLI. Use credentials with access to the repositories and API data you want to count. Never put tokens in the configuration file or browser environment.
 
 ```sh
-make run  # fetch, generate, and serve the dashboard
+make run     # fetch new data, save the snapshot, generate and open the dashboard
+make render  # recalculate and open the dashboard from the last snapshot, offline
 ```
 
-Open the printed localhost URL and press Ctrl+C in the terminal to stop the server. `make run` refreshes the configured window and prints each stage, with counts of completed and remaining items once the total is known. Larger scopes can take time and consume API quota. Run it again after changing the configuration.
+Use `make render` after changing metric code, chart presentation, or render settings such as the timezone or size buckets. It reads `.local/snapshot.json`, calculates the metrics again, and writes `.local/site/personal/dashboard.html`. It does not need API credentials or run `gh` or `glab`. If your system cannot open the file automatically, open the printed path in your browser. Use `OPEN=true make render` to skip opening it on headless systems.
+
+Use `make run` the first time, to refresh the data, or when collection settings change: GitHub scope, enabled GitLab scope, start date, bot reviewers, or the AI co-author pattern. The command reports progress, and larger scopes can take time and consume API quota. A failed collection leaves the previous snapshot and dashboard intact.
 
 ## What's counted
 
@@ -55,8 +58,6 @@ The 29 panels are grouped by topic. The overview shows merges, PRs reviewed, and
 
 ## Build and privacy
 
-Only the fictional demo can be built for hosting: `npm run build:demo` writes it to `.local/build/demo/`.
-
-The personal dashboard is served locally and kept out of Git. Even though raw records and tokens are not sent to the browser, the computed dashboard can expose contributor names, repository names, and activity counts. Only share the fictional demo publicly.
+The personal snapshot and HTML are kept out of Git. The snapshot contains normalized PR/MR records; the HTML embeds only computed metrics. Neither contains API tokens, but both can expose private activity. Only share the fictional demo publicly.
 
 Run `npm test` for offline tests. CI builds the demo and tests against Node 22 and 24.

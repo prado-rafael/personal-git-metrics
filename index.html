@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light" />
     <meta name="description" content="Local personal GitHub and GitLab contribution dashboard." />
     <title>Personal metrics dashboard</title>
+    <style id="dashboard-styles">__DASHBOARD_STYLES__</style>
   </head>
   <body>
     <main class="page-shell">
@@ -28,10 +29,11 @@
         <strong>Milestones</strong>
         <ul id="milestone-items"></ul>
       </div>
-      <p id="status" class="status-panel" role="status" aria-live="polite">Loading local dashboard data…</p>
+      <p id="status" class="status-panel" role="status" aria-live="polite">Preparing standalone dashboard…</p>
       <div id="charts" aria-label="Dashboard charts"></div>
-      <footer class="page-footer">Built from the local <code>dashboard.json</code>.</footer>
+      <footer class="page-footer">Built as a standalone offline dashboard.</footer>
     </main>
-    <script type="module" src="/web/main.mjs"></script>
+    <script id="dashboard-data" type="application/json">__DASHBOARD_DATA__</script>
+    <script>__DASHBOARD_SCRIPT__</script>
   </body>
 </html>
