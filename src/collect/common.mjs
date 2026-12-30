@@ -43,6 +43,8 @@ export async function requestJson(fetchImpl, url, init, description) {
   }
 }
 
+export class GraphqlNoDataError extends Error {}
+
 export async function requestGraphql(fetchImpl, { url, token, query, variables, authHeader = 'Authorization' }) {
   const authValue = authHeader === 'Authorization' ? `Bearer ${token}` : token;
   const payload = await requestJson(fetchImpl, url, {
@@ -56,7 +58,12 @@ export async function requestGraphql(fetchImpl, { url, token, query, variables, 
   if (payload?.errors?.length) {
     throw new Error(`GraphQL request failed: ${payload.errors.map((error) => error.message || 'unknown error').join('; ')}`);
   }
-  if (!payload?.data) throw new Error('GraphQL request returned no data');
+  if (!payload?.data) {
+    if (typeof payload?.message === 'string' && payload.message) {
+      throw new Error(`GraphQL request failed: ${payload.message}`);
+    }
+    throw new GraphqlNoDataError('GraphQL request returned no data');
+  }
   return payload.data;
 }
 

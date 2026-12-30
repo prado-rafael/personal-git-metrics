@@ -1,6 +1,7 @@
 import { summarizeCoAuthors } from './coauthors.mjs';
 import {
   dedupeByUrl,
+  GraphqlNoDataError,
   itemProgress,
   parseSince,
   requestGraphql,
@@ -171,10 +172,28 @@ async function searchWindow({ fetchImpl, endpoint, token, username, scope, start
   onProgress?.(`${label}...`);
   const query = reviewed ? REVIEWED_SEARCH_QUERY : SEARCH_QUERY;
   const searchQuery = searchText({ username, scope, since: start, until: end, reviewed });
-  const variables = { searchQuery, first: 100, after: null };
+  const variables = { searchQuery };
   if (reviewed) variables.reviewer = username;
 
-  const firstPage = await graphql(fetchImpl, endpoint, token, query, variables);
+  // The reviewed search also loads nested reviews, so shrink only those pages on an empty response.
+  const pageSizes = reviewed ? [100, 50, 25] : [100];
+  let sizeIndex = 0;
+  const fetchPage = async (after, pageNumber) => {
+    while (true) {
+      const first = pageSizes[sizeIndex];
+      try {
+        return await graphql(fetchImpl, endpoint, token, query, { ...variables, first, after });
+      } catch (error) {
+        if (!(error instanceof GraphqlNoDataError) || sizeIndex === pageSizes.length - 1) {
+          throw new Error(`${label}, page ${pageNumber} (${first} PRs per page): ${error.message}`, { cause: error });
+        }
+        sizeIndex += 1;
+        onProgress?.(`${label}: GitHub returned no data on page ${pageNumber}; retrying with ${pageSizes[sizeIndex]} PRs per page`);
+      }
+    }
+  };
+
+  const firstPage = await fetchPage(null, 1);
   const firstSearch = firstPage.search;
   if (!firstSearch || !Number.isFinite(firstSearch.issueCount)) {
     throw new Error('GitHub search returned an incomplete result');
@@ -200,12 +219,9 @@ async function searchWindow({ fetchImpl, endpoint, token, username, scope, start
   const reportPage = () => onProgress?.(`${label}: ${results.length}/${firstSearch.issueCount} results received`);
   reportPage();
   let pageInfo = firstSearch.pageInfo || {};
-  while (pageInfo.hasNextPage) {
+  for (let pageNumber = 2; pageInfo.hasNextPage; pageNumber += 1) {
     if (!pageInfo.endCursor) throw new Error('GitHub search pagination omitted its cursor');
-    const page = await graphql(fetchImpl, endpoint, token, query, {
-      ...variables,
-      after: pageInfo.endCursor,
-    });
+    const page = await fetchPage(pageInfo.endCursor, pageNumber);
     const next = page.search;
     if (!next) throw new Error('GitHub search pagination returned no results');
     results.push(...(next.nodes || []));

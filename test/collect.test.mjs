@@ -198,6 +198,68 @@ test('collectSnapshots fetches authored detail and all submitted reviews with pa
   ]);
 });
 
+test('GitHub reviewed search retries empty pages with the same cursor and a smaller page size', async () => {
+  const requests = [];
+  const progress = [];
+  const nodes = Array.from({ length: 76 }, (_, index) => ({
+    url: `https://github.com/sample-org/sample-repo/pull/${index + 1}`,
+    repository: { nameWithOwner: 'sample-org/sample-repo' },
+    author: { login: 'another-author' },
+    reviews: { nodes: [{ submittedAt: '2025-12-04T15:00:00Z', state: 'APPROVED' }] },
+  }));
+  const snapshots = await collectSnapshots(config, {
+    fetchImpl: async (_url, init) => {
+      const { variables } = graphqlPayload(init);
+      const { reviewer, first, after } = variables;
+      if (!reviewer) return response({ data: { search: { issueCount: 0, nodes: [] } } });
+      requests.push(variables);
+      if (first === 100 || (first === 50 && after !== null)) return response({ data: null });
+      const offset = Number(after ?? 0);
+      return response({ data: { search: {
+        issueCount: nodes.length,
+        nodes: nodes.slice(offset, offset + first),
+        pageInfo: { hasNextPage: offset + first < nodes.length, endCursor: String(offset + first) },
+      } } });
+    },
+    env: { GITHUB_TOKEN: 'synthetic-token' },
+    now,
+    onProgress: (message) => progress.push(message),
+  });
+
+  assert.deepEqual(requests.map(({ first, after }) => [first, after]), [
+    [100, null], [50, null], [50, '50'], [25, '50'], [25, '75'],
+  ]);
+  assert.ok(requests.every(({ searchQuery }) => searchQuery === requests[0].searchQuery));
+  assert.deepEqual(snapshots.github.reviewed_prs.map(({ url }) => url), nodes.map(({ url }) => url));
+  assert.deepEqual(progress.filter((line) => line.includes('retrying')), [
+    '[GitHub] Searching reviewed PRs (2025-12-01 to 2025-12-10): GitHub returned no data on page 1; retrying with 50 PRs per page',
+    '[GitHub] Searching reviewed PRs (2025-12-01 to 2025-12-10): GitHub returned no data on page 2; retrying with 25 PRs per page',
+  ]);
+});
+
+test('GitHub reviewed search fails after bounded retries and does not retry explicit API errors', async () => {
+  for (const [payload, expectedSizes, expectedError] of [
+    [{}, [100, 50, 25], 'GraphQL request returned no data'],
+    [{ data: { search: { issueCount: 0, nodes: [] } }, errors: [{ message: 'synthetic partial result' }] }, [100], 'GraphQL request failed: synthetic partial result'],
+    [{ message: 'synthetic rate limit' }, [100], 'GraphQL request failed: synthetic rate limit'],
+  ]) {
+    const sizes = [];
+    await assert.rejects(() => collectSnapshots(config, {
+      fetchImpl: async (_url, init) => {
+        const { variables } = graphqlPayload(init);
+        if (!variables.reviewer) return response({ data: { search: { issueCount: 0, nodes: [] } } });
+        sizes.push(variables.first);
+        return response(payload);
+      },
+      env: { GITHUB_TOKEN: 'synthetic-token' },
+      now,
+    }), {
+      message: `[GitHub] Searching reviewed PRs (2025-12-01 to 2025-12-10), page 1 (${expectedSizes.at(-1)} PRs per page): ${expectedError}`,
+    });
+    assert.deepEqual(sizes, expectedSizes);
+  }
+});
+
 test('collectSnapshots fetches optional GitLab MRs and preserves unavailable review metrics', async () => {
   const calls = [];
   const progress = [];
