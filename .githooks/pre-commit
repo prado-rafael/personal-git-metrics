@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+if [ ! -d node_modules ]; then
+  printf '%s\n' 'Install dependencies with npm ci before committing.' >&2
+  exit 1
+fi
+
+# Build from the index so unstaged changes never leak into the published demo.
+build_dir=$(mktemp -d "${TMPDIR:-/tmp}/metrics-demo.XXXXXXXX")
+trap 'rm -rf "$build_dir"' EXIT
+git checkout-index --all --prefix="$build_dir/"
+ln -s "$repo_root/node_modules" "$build_dir/node_modules"
+npm --prefix "$build_dir" run build:demo
+
+mkdir -p docs
+cp "$build_dir/.local/build/demo/index.html" docs/index.html
+git add -- docs/index.html

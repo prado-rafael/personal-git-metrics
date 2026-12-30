@@ -63,3 +63,15 @@ The 29 panels are grouped by topic. The overview shows merges, PRs reviewed, and
 The personal snapshot and HTML are kept out of Git. The snapshot contains normalized PR/MR records; the HTML embeds only computed metrics. Neither contains API tokens, but both can expose private activity. Only share the fictional demo publicly.
 
 Run `npm test` for offline tests. CI builds the demo and tests against Node 22 and 24.
+
+### Publish the fictional demo
+
+Enable the versioned pre-commit hook once per clone (and run `npm ci` if dependencies aren't installed or have changed):
+
+```sh
+git config --local core.hooksPath .githooks
+```
+
+The hook builds the fictional demo from staged sources and adds the generated `docs/index.html` to the commit. It doesn't read your personal config or snapshot. If the build fails, the commit stops.
+
+In **Settings → Pages**, choose **Deploy from a branch** and select **`main` / `/docs`**. GitHub Pages serves the generated file after a push to `main`, without a custom publishing workflow.
